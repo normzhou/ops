@@ -1,0 +1,164 @@
+name: ops
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Fixed ops task
+        required: true
+        type: choice
+        options:
+          - dry-run
+          - run-tests
+          - deploy-backend
+          - deploy-worker
+      target:
+        description: Target application
+        required: true
+        type: choice
+        options:
+          - yolo-trader
+      ref:
+        description: Full 40-character lowercase commit SHA
+        required: true
+        type: string
+      args_json:
+        description: Optional JSON object for future task arguments
+        required: false
+        default: '{}'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-${{ inputs.target }}-${{ inputs.task }}
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      target_repo: ${{ steps.target.outputs.repo }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: target
+        env:
+          TARGET: ${{ inputs.target }}
+        run: |
+          repo="$(python3 -c 'import json,sys; d=json.load(open("config/targets.json")); t=sys.argv[1]; print(d[t]["repository"] if t in d else "")' "$TARGET")"
+          if [ -z "$repo" ]; then
+            echo "unsupported target: $TARGET" >&2
+            exit 1
+          fi
+          echo "repo=$repo" >> "$GITHUB_OUTPUT"
+      - name: Validate dispatch arguments
+        env:
+          TASK: ${{ inputs.task }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref }}
+          ARGS_JSON: ${{ inputs.args_json }}
+        run: bash scripts/ci/validate-args.sh
+
+  dry-run:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.task == 'dry-run'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Dry run
+        env:
+          TASK: ${{ inputs.task }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref }}
+          ARGS_JSON: ${{ inputs.args_json }}
+        run: bash scripts/ci/dry-run.sh
+
+  run-tests:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.task == 'run-tests'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.validate.outputs.target_repo }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.TARGET_READ_TOKEN }}
+          path: target
+      - name: Verify target checkout
+        env:
+          TASK: ${{ inputs.task }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref }}
+          TARGET_DIR: ${{ github.workspace }}/target
+        run: bash scripts/ci/run-tests.sh
+
+  deploy-backend:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.task == 'deploy-backend'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.validate.outputs.target_repo }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.TARGET_READ_TOKEN }}
+          path: target
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.4'
+          bundler: '2.6.9'
+      - name: Install Kamal dependencies
+        working-directory: target/hosting
+        run: bundle install
+      - name: Deploy backend
+        env:
+          TASK: ${{ inputs.task }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref }}
+          TARGET_DIR: ${{ github.workspace }}/target
+          YOLO_HOST_IP: ${{ secrets.YOLO_HOST_IP }}
+          YOLO_SSH_KEY_CONTENT: ${{ secrets.YOLO_SSH_KEY }}
+          TWS_USERID: ${{ secrets.TWS_USERID }}
+          TWS_PASSWORD: ${{ secrets.TWS_PASSWORD }}
+          TWS_TOTP_SECRET: ${{ secrets.TWS_TOTP_SECRET }}
+          IBKR_PAPER_ACCOUNT: ${{ secrets.IBKR_PAPER_ACCOUNT }}
+        run: bash scripts/ci/deploy-backend.sh
+
+  deploy-worker:
+    needs: validate
+    if: github.ref == 'refs/heads/main' && inputs.task == 'deploy-worker'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ needs.validate.outputs.target_repo }}
+          ref: ${{ inputs.ref }}
+          token: ${{ secrets.TARGET_READ_TOKEN }}
+          path: target
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Deploy worker
+        env:
+          TASK: ${{ inputs.task }}
+          TARGET: ${{ inputs.target }}
+          REF: ${{ inputs.ref }}
+          TARGET_DIR: ${{ github.workspace }}/target
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bash scripts/ci/deploy-worker.sh
