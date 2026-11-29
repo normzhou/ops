@@ -57,10 +57,10 @@ verify_target_checkout() {
 }
 
 setup_ssh_key() {
-  require_env YOLO_SSH_KEY_CONTENT
+  require_env SSH_KEY_CONTENT
   SSH_KEY_FILE="$(mktemp)"
   chmod 600 "$SSH_KEY_FILE"
-  printf '%s\n' "$YOLO_SSH_KEY_CONTENT" > "$SSH_KEY_FILE"
+  printf '%s\n' "$SSH_KEY_CONTENT" > "$SSH_KEY_FILE"
   export YOLO_SSH_KEY="$SSH_KEY_FILE"
 }
 

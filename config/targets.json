@@ -1,6 +1,5 @@
 {
-  "yolo-trader": {
-    "repository": "normzhou/yolo-trader",
+  "primary": {
     "default_branch": "main",
     "tasks": {
       "run-tests": "scripts/ci/run-tests.sh",
