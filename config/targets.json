@@ -1,0 +1,18 @@
+{
+  "yolo-trader": {
+    "repository": "normzhou/yolo-trader",
+    "default_branch": "main",
+    "tasks": {
+      "run-tests": "scripts/ci/run-tests.sh",
+      "deploy-backend": "scripts/ci/deploy-backend.sh",
+      "deploy-worker": "scripts/ci/deploy-worker.sh"
+    },
+    "backend": {
+      "directory": "hosting",
+      "config": "deploy.yml.erb"
+    },
+    "worker": {
+      "directory": "hosting/cloudflare"
+    }
+  }
+}
