@@ -17,7 +17,7 @@ on:
         required: true
         type: choice
         options:
-          - yolo-trader
+          - primary
       ref:
         description: Full 40-character lowercase commit SHA
         required: true
@@ -40,20 +40,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    outputs:
-      target_repo: ${{ steps.target.outputs.repo }}
     steps:
       - uses: actions/checkout@v4
-      - id: target
-        env:
-          TARGET: ${{ inputs.target }}
-        run: |
-          repo="$(python3 -c 'import json,sys; d=json.load(open("config/targets.json")); t=sys.argv[1]; print(d[t]["repository"] if t in d else "")' "$TARGET")"
-          if [ -z "$repo" ]; then
-            echo "unsupported target: $TARGET" >&2
-            exit 1
-          fi
-          echo "repo=$repo" >> "$GITHUB_OUTPUT"
       - name: Validate dispatch arguments
         env:
           TASK: ${{ inputs.task }}
@@ -87,7 +75,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: ${{ needs.validate.outputs.target_repo }}
+          repository: ${{ secrets.TARGET_REPOSITORY }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.TARGET_READ_TOKEN }}
           path: target
@@ -109,7 +97,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: ${{ needs.validate.outputs.target_repo }}
+          repository: ${{ secrets.TARGET_REPOSITORY }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.TARGET_READ_TOKEN }}
           path: target
@@ -128,8 +116,8 @@ jobs:
           TARGET: ${{ inputs.target }}
           REF: ${{ inputs.ref }}
           TARGET_DIR: ${{ github.workspace }}/target
-          YOLO_HOST_IP: ${{ secrets.YOLO_HOST_IP }}
-          YOLO_SSH_KEY_CONTENT: ${{ secrets.YOLO_SSH_KEY }}
+          HOST_IP: ${{ secrets.HOST_IP }}
+          SSH_KEY_CONTENT: ${{ secrets.SSH_KEY_CONTENT }}
           TWS_USERID: ${{ secrets.TWS_USERID }}
           TWS_PASSWORD: ${{ secrets.TWS_PASSWORD }}
           TWS_TOTP_SECRET: ${{ secrets.TWS_TOTP_SECRET }}
@@ -146,7 +134,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: ${{ needs.validate.outputs.target_repo }}
+          repository: ${{ secrets.TARGET_REPOSITORY }}
           ref: ${{ inputs.ref }}
           token: ${{ secrets.TARGET_READ_TOKEN }}
           path: target
